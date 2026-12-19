@@ -15,7 +15,9 @@ public class OverlayService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayList<Point> points = new ArrayList<>();
     private final SecureRandom random = new SecureRandom();
-    private boolean running = false, panelVisible = false;
+    private boolean running = false, panelVisible = false, liveMode = false;
+    private int liveTapsPerSecond = 2, liveDurationSeconds = 30, liveTapCount = 0;
+    private long liveStartedAt = 0;
     private int maxLimit = 20, repeatLimit = 10, currentRound = 0, roundCount = 0, tapIndex = 0, previousRoundCount = -1;
     private View bubble, panel;
     private TextView bubblePlay, status;
@@ -111,7 +113,15 @@ public class OverlayService extends Service {
         repeatInput=new EditText(this); repeatInput.setSingleLine(true); repeatInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         repeatInput.setText(String.valueOf(repeatLimit)); repeatInput.setTextColor(0xFFFFFFFF);
         box.addView(repeatInput,new LinearLayout.LayoutParams(-1,dp(44)));
-        box.addView(label("سرعة عشوائية: 2 إلى 3 ضغطات في الثانية",11));
+        box.addView(label("الوضع العادي: جولات ونقاط متعددة",11));
+        Button liveSpeed=button("سرعة تكبيس LIVE: "+liveTapsPerSecond+" ضغطة/ث");
+        liveSpeed.setOnClickListener(v->{ liveTapsPerSecond=liveTapsPerSecond==1?2:(liveTapsPerSecond==2?3:1); liveSpeed.setText("سرعة تكبيس LIVE: "+liveTapsPerSecond+" ضغطة/ث"); });
+        box.addView(liveSpeed);
+        Button liveDuration=button("مدة جلسة LIVE: "+liveDurationSeconds+" ثانية");
+        liveDuration.setOnClickListener(v->{ liveDurationSeconds=liveDurationSeconds==15?30:(liveDurationSeconds==30?60:15); liveDuration.setText("مدة جلسة LIVE: "+liveDurationSeconds+" ثانية"); });
+        box.addView(liveDuration);
+        Button liveStart=button("❤️ بدء تكبيس TikTok LIVE");
+        liveStart.setOnClickListener(v->startLiveTaps()); box.addView(liveStart);
         LinearLayout actions=new LinearLayout(this);
         Button add=button("＋ نقطة"); add.setOnClickListener(v->addPoint()); actions.addView(add,new LinearLayout.LayoutParams(0,-2,1));
         Button remove=button("حذف آخر نقطة"); remove.setOnClickListener(v->removeLastPoint()); actions.addView(remove,new LinearLayout.LayoutParams(0,-2,1));
@@ -194,6 +204,53 @@ public class OverlayService extends Service {
         previousRoundCount=chosen; return chosen;
     }
 
+    private void startLiveTaps() {
+        if (running) stopTaps();
+        TapAccessibilityService service=TapAccessibilityService.instance;
+        if(service==null) {
+            if(status!=null) status.setText("فعّل خدمة إمكانية الوصول أولاً من الشاشة الرئيسية");
+            return;
+        }
+        if(!service.isTikTokForeground()) {
+            if(status!=null) status.setText("افتح TikTok LIVE أولاً ثم ارجع للفقاعة");
+            return;
+        }
+        if(points.isEmpty()) {
+            addPoint();
+            if(status!=null) status.setText("اسحب النقطة إلى زر القلب في اللايف، ثم اضغط بدء تكبيس LIVE مرة أخرى");
+            return;
+        }
+        running=true; liveMode=true; liveTapCount=0; liveStartedAt=System.currentTimeMillis();
+        updateBubble(true);
+        if(status!=null) status.setText("تكبيس LIVE يعمل — "+liveTapsPerSecond+" ضغطة/ث، حد الجلسة "+liveDurationSeconds+" ثانية");
+        liveTapTick();
+    }
+
+    private void liveTapTick() {
+        if(!running || !liveMode) return;
+        TapAccessibilityService service=TapAccessibilityService.instance;
+        if(service==null || !service.isTikTokForeground()) {
+            stopTaps();
+            if(status!=null) status.setText("توقف تلقائيًا: خرجت من TikTok LIVE");
+            return;
+        }
+        long elapsed=System.currentTimeMillis()-liveStartedAt;
+        if(elapsed>=liveDurationSeconds*1000L) {
+            stopTaps();
+            if(status!=null) status.setText("انتهت جلسة LIVE — إجمالي الضغطات: "+liveTapCount);
+            return;
+        }
+        Point p=points.get(0);
+        if(!service.tapTikTokLike(p.x,p.y)) {
+            stopTaps();
+            if(status!=null) status.setText("توقف: تعذر تنفيذ الضغطة داخل TikTok");
+            return;
+        }
+        liveTapCount++;
+        if(status!=null && panelVisible) status.setText("❤️ ضغطات الجلسة: "+liveTapCount+" — "+(elapsed/1000)+"/"+liveDurationSeconds+" ثانية");
+        handler.postDelayed(this::liveTapTick,Math.max(333,1000/liveTapsPerSecond));
+    }
+
     private void startTaps() {
         if(running) return;
         if(TapAccessibilityService.instance==null) {
@@ -232,7 +289,7 @@ public class OverlayService extends Service {
         if(bubblePlay!=null) bubblePlay.setText(active?"Ⅱ":"▶");
     }
     private void stopTaps() {
-        running=false; handler.removeCallbacksAndMessages(null); updateBubble(false);
+        running=false; liveMode=false; handler.removeCallbacksAndMessages(null); updateBubble(false);
         if(status!=null) status.setText("تم الإيقاف");
     }
     @Override public int onStartCommand(Intent i,int f,int id) { return START_STICKY; }
