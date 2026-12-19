@@ -11,7 +11,8 @@ public class TapAccessibilityService extends AccessibilityService {
     @Override protected void onServiceConnected() { super.onServiceConnected(); instance=this; }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event != null && event.getPackageName() != null) {
-            foregroundPackage = event.getPackageName().toString();
+            String incoming = event.getPackageName().toString();
+            if (!"com.aboezzat.autotap".equals(incoming)) foregroundPackage = incoming;
         }
     }
 
@@ -20,7 +21,7 @@ public class TapAccessibilityService extends AccessibilityService {
             android.view.accessibility.AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root != null) {
                 CharSequence name = root.getPackageName();
-                if (name != null) foregroundPackage = name.toString();
+                if (name != null && !"com.aboezzat.autotap".contentEquals(name)) foregroundPackage = name.toString();
                 root.recycle();
             }
         } catch (Exception ignored) {}
