@@ -30,13 +30,15 @@ public class TapAccessibilityService extends AccessibilityService {
     }
     @Override public void onInterrupt() {}
     @Override public void onDestroy() { if(instance==this) instance=null; super.onDestroy(); }
-    public boolean tapTikTokLike(float x, float y) {
+    public boolean tapTikTokLike(float x, float y, GestureResultCallback callback) {
         if (!isTikTokForeground()) return false;
-        return tap(x, y);
+        return tap(x, y, callback);
     }
-    public boolean tap(float x,float y) {
+    public boolean tap(float x,float y, GestureResultCallback callback) {
         Path path=new Path(); path.moveTo(x,y);
-        GestureDescription gesture=new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path,0,55)).build();
-        return dispatchGesture(gesture,null,null);
+        GestureDescription gesture=new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path,0,75)).build();
+        return dispatchGesture(gesture, callback, null);
     }
+    public boolean tap(float x,float y) { return tap(x,y,null); }
 }
