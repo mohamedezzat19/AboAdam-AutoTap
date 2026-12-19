@@ -17,8 +17,8 @@ public class OverlayService extends Service {
     private final SecureRandom random = new SecureRandom();
     private boolean running = false, panelVisible = false;
     private int maxLimit = 20, repeatLimit = 10, currentRound = 0, roundCount = 0, tapIndex = 0, previousRoundCount = -1;
-    private View bubble, panel;\n    private TextView bubblePlay;
-    private TextView status;
+    private View bubble, panel;
+    private TextView bubblePlay, status;
     private EditText maxInput, repeatInput;
     private WindowManager.LayoutParams bubbleLp, panelLp;
 
@@ -40,7 +40,7 @@ public class OverlayService extends Service {
             ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(c);
         }
         return new Notification.Builder(this, channel)
-                .setContentTitle("AboAdam Auto Tap").setContentText("زر التحكم العائم جاهز")
+                .setContentTitle("AboAdam Auto Tap").setContentText("زر التحكم الجانبي جاهز")
                 .setSmallIcon(android.R.drawable.ic_media_play).build();
     }
 
@@ -69,7 +69,8 @@ public class OverlayService extends Service {
         menu.setBackground(menuBg);
         LinearLayout.LayoutParams child=new LinearLayout.LayoutParams(dp(46),dp(46));
         child.setMargins(0,dp(3),0,dp(3));
-        handle.addView(bubblePlay,child); handle.addView(menu,new LinearLayout.LayoutParams(dp(46),dp(46)));
+        handle.addView(bubblePlay,child);
+        handle.addView(menu,new LinearLayout.LayoutParams(dp(46),dp(46)));
         bubble=handle;
         bubbleLp=new WindowManager.LayoutParams(dp(54),dp(104),overlayType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -85,8 +86,7 @@ public class OverlayService extends Service {
                     return true;
                 }
                 if(e.getAction()==MotionEvent.ACTION_UP&&!moved){
-                    float localY=e.getY();
-                    if(localY<dp(52)){if(running)stopTaps();else startTaps();}
+                    if(e.getY()<dp(52)){if(running)stopTaps();else startTaps();}
                     else togglePanel();
                     return true;
                 }
@@ -96,3 +96,150 @@ public class OverlayService extends Service {
         wm.addView(bubble,bubbleLp);
     }
 
+    private void togglePanel() { if (panelVisible) hidePanel(); else showPanel(); }
+    private void showPanel() {
+        if (panelVisible) return;
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12),dp(10),dp(12),dp(10)); box.setBackgroundColor(0xF21A2935);
+        TextView title=label("AboAdam Auto Tap",17); title.setTextColor(0xFFFFD166); box.addView(title);
+        status=label(running ? "التشغيل مستمر" : "جاهز — اضغط ▶ للتشغيل",12); box.addView(status);
+        box.addView(label("أقصى ضغطات عشوائية في الجولة",12));
+        maxInput=new EditText(this); maxInput.setSingleLine(true); maxInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        maxInput.setText(String.valueOf(maxLimit)); maxInput.setTextColor(0xFFFFFFFF); maxInput.setHintTextColor(0xFFCCCCCC);
+        box.addView(maxInput,new LinearLayout.LayoutParams(-1,dp(44)));
+        box.addView(label("عدد الجولات المتكررة",12));
+        repeatInput=new EditText(this); repeatInput.setSingleLine(true); repeatInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        repeatInput.setText(String.valueOf(repeatLimit)); repeatInput.setTextColor(0xFFFFFFFF);
+        box.addView(repeatInput,new LinearLayout.LayoutParams(-1,dp(44)));
+        box.addView(label("سرعة عشوائية: 2 إلى 3 ضغطات في الثانية",11));
+        LinearLayout actions=new LinearLayout(this);
+        Button add=button("＋ نقطة"); add.setOnClickListener(v->addPoint()); actions.addView(add,new LinearLayout.LayoutParams(0,-2,1));
+        Button remove=button("حذف آخر نقطة"); remove.setOnClickListener(v->removeLastPoint()); actions.addView(remove,new LinearLayout.LayoutParams(0,-2,1));
+        Button start=button("تشغيل"); start.setOnClickListener(v->{ if(readSettings()){hidePanel();startTaps();} }); actions.addView(start,new LinearLayout.LayoutParams(0,-2,1));
+        Button stop=button("إيقاف"); stop.setOnClickListener(v->stopTaps()); actions.addView(stop,new LinearLayout.LayoutParams(0,-2,1));
+        box.addView(actions);
+        Button clear=button("مسح كل النقاط"); clear.setOnClickListener(v->clearPoints()); box.addView(clear);
+        Button close=button("إخفاء"); close.setOnClickListener(v->hidePanel()); box.addView(close);
+        Button exit=button("إغلاق الفقاعة والتطبيق"); exit.setOnClickListener(v->{stopTaps();hidePanel();stopSelf();}); box.addView(exit);
+        panel=box;
+        panelLp=new WindowManager.LayoutParams(dp(310),WindowManager.LayoutParams.WRAP_CONTENT,overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);
+        panelLp.gravity=Gravity.TOP|Gravity.RIGHT; panelLp.x=dp(14); panelLp.y=bubbleLp.y+dp(110);
+        panelLp.softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        wm.addView(panel,panelLp); panelVisible=true;
+    }
+
+    private void hidePanel() {
+        if (!panelVisible) return;
+        try { ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(panel.getWindowToken(),0); wm.removeView(panel); } catch(Exception ignored) {}
+        panel=null; panelVisible=false;
+    }
+
+    private boolean readSettings() {
+        try {
+            int m=Integer.parseInt(maxInput.getText().toString().trim());
+            int r=Integer.parseInt(repeatInput.getText().toString().trim());
+            if(m<1||m>99999||r<1||r>1000) throw new NumberFormatException();
+            maxLimit=m; repeatLimit=r; return true;
+        } catch(Exception e) {
+            status.setText("أدخل الحد من 1 إلى 99999 والجولات من 1 إلى 1000");
+            return false;
+        }
+    }
+
+    private void addPoint() {
+        Point p=new Point(); p.x=getResources().getDisplayMetrics().widthPixels/2f; p.y=getResources().getDisplayMetrics().heightPixels/2f; points.add(p);
+        TextView dot=label(String.valueOf(points.size()),13);
+        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
+        d.setShape(android.graphics.drawable.GradientDrawable.OVAL); d.setColor(0xCCF4A261); dot.setBackground(d); p.view=dot;
+        WindowManager.LayoutParams lp=new WindowManager.LayoutParams(dp(42),dp(42),overlayType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);
+        lp.gravity=Gravity.TOP|Gravity.LEFT; lp.x=(int)p.x; lp.y=(int)p.y;
+        dot.setOnTouchListener(new View.OnTouchListener(){
+            float sx,sy; int ox,oy;
+            public boolean onTouch(View v,MotionEvent e){
+                if(e.getAction()==MotionEvent.ACTION_DOWN){sx=e.getRawX();sy=e.getRawY();ox=lp.x;oy=lp.y;return true;}
+                if(e.getAction()==MotionEvent.ACTION_MOVE){lp.x=ox+(int)(e.getRawX()-sx);lp.y=oy+(int)(e.getRawY()-sy);p.x=lp.x+dp(21);p.y=lp.y+dp(21);wm.updateViewLayout(v,lp);return true;}
+                return true;
+            }
+        });
+        wm.addView(dot,lp); refreshPointLabels();
+        if(status!=null) status.setText("تمت إضافة نقطة. اسحب الدائرة لموضع النقر.");
+    }
+
+    private void refreshPointLabels() {
+        for(int i=0;i<points.size();i++) if(points.get(i).view instanceof TextView)
+            ((TextView)points.get(i).view).setText(String.valueOf(i+1));
+    }
+    private void removePoint(Point p) {
+        if(p==null||!points.contains(p)) return;
+        try { if(p.view!=null) wm.removeView(p.view); } catch(Exception ignored) {}
+        points.remove(p); refreshPointLabels();
+        if(status!=null) status.setText("تم حذف النقطة. المتبقي: "+points.size());
+    }
+    private void removeLastPoint() {
+        if(!points.isEmpty()) removePoint(points.get(points.size()-1));
+        else if(status!=null) status.setText("لا توجد نقاط لحذفها");
+    }
+    private void clearPoints() {
+        for(Point p:new ArrayList<>(points)) { try { if(p.view!=null) wm.removeView(p.view); } catch(Exception ignored) {} }
+        points.clear();
+        if(status!=null) status.setText("تم مسح كل نقاط النقر");
+    }
+
+    private int rollCount() {
+        if(maxLimit<=1) return 1;
+        int chosen=1+random.nextInt(maxLimit);
+        if(chosen==previousRoundCount) chosen=chosen==maxLimit?chosen-1:chosen+1;
+        previousRoundCount=chosen; return chosen;
+    }
+
+    private void startTaps() {
+        if(running) return;
+        if(TapAccessibilityService.instance==null) {
+            if(status!=null) status.setText("فعّل خدمة النقر من إعدادات إمكانية الوصول أولاً");
+            showPanel(); return;
+        }
+        if(points.isEmpty()) addPoint();
+        running=true; updateBubble(true); currentRound=0; runRound();
+    }
+
+    private void runRound() {
+        if(!running) return;
+        if(currentRound>=repeatLimit) {
+            running=false; updateBubble(false);
+            if(status!=null) status.setText("اكتملت كل الجولات: "+repeatLimit);
+            return;
+        }
+        currentRound++; roundCount=rollCount(); tapIndex=0;
+        if(status!=null) status.setText("الجولة "+currentRound+"/"+repeatLimit+" — "+roundCount+" ضغطات");
+        scheduleTap();
+    }
+
+    private void scheduleTap() {
+        if(!running) return;
+        if(tapIndex>=roundCount) { handler.postDelayed(this::runRound,700); return; }
+        Point p=points.get(random.nextInt(points.size()));
+        TapAccessibilityService s=TapAccessibilityService.instance;
+        if(s!=null) s.tap(p.x,p.y); else { stopTaps(); return; }
+        tapIndex++;
+        if(status!=null && panelVisible) status.setText("الجولة "+currentRound+"/"+repeatLimit+" — "+tapIndex+"/"+roundCount);
+        long delay=333+random.nextInt(168);
+        handler.postDelayed(this::scheduleTap,delay);
+    }
+
+    private void updateBubble(boolean active) {
+        if(bubblePlay!=null) bubblePlay.setText(active?"Ⅱ":"▶");
+    }
+    private void stopTaps() {
+        running=false; handler.removeCallbacksAndMessages(null); updateBubble(false);
+        if(status!=null) status.setText("تم الإيقاف");
+    }
+    @Override public int onStartCommand(Intent i,int f,int id) { return START_STICKY; }
+    @Override public void onDestroy() {
+        stopTaps(); hidePanel();
+        try { if(bubble!=null) wm.removeView(bubble); for(Point p:points) if(p.view!=null) wm.removeView(p.view); } catch(Exception ignored) {}
+        super.onDestroy();
+    }
+    @Override public IBinder onBind(Intent i) { return null; }
+}
