@@ -16,7 +16,7 @@ public class OverlayService extends Service {
     private final ArrayList<Point> points = new ArrayList<>();
     private final SecureRandom random = new SecureRandom();
     private boolean running = false, panelVisible = false, liveMode = false;
-    private int liveTapsPerSecond = 2, liveDurationSeconds = 30, liveTapCount = 0;
+    private int liveTapsPerSecond = 10, liveDurationSeconds = 30, liveTapCount = 0;
     private long liveStartedAt = 0;
     private int maxLimit = 20, repeatLimit = 10, currentRound = 0, roundCount = 0, tapIndex = 0, previousRoundCount = -1;
     private View bubble, panel;
@@ -115,7 +115,13 @@ public class OverlayService extends Service {
         box.addView(repeatInput,new LinearLayout.LayoutParams(-1,dp(44)));
         box.addView(label("الوضع العادي: جولات ونقاط متعددة",11));
         Button liveSpeed=button("سرعة تكبيس LIVE: "+liveTapsPerSecond+" ضغطة/ث");
-        liveSpeed.setOnClickListener(v->{ liveTapsPerSecond=liveTapsPerSecond==1?2:(liveTapsPerSecond==2?3:1); liveSpeed.setText("سرعة تكبيس LIVE: "+liveTapsPerSecond+" ضغطة/ث"); });
+        liveSpeed.setOnClickListener(v->{
+            int[] speeds={1,2,3,5,7,10};
+            int next=0;
+            for(int i=0;i<speeds.length;i++) if(speeds[i]==liveTapsPerSecond) next=(i+1)%speeds.length;
+            liveTapsPerSecond=speeds[next];
+            liveSpeed.setText("سرعة تكبيس LIVE: "+liveTapsPerSecond+" ضغطة/ث");
+        });
         box.addView(liveSpeed);
         Button liveDuration=button("مدة جلسة LIVE: "+liveDurationSeconds+" ثانية");
         liveDuration.setOnClickListener(v->{ liveDurationSeconds=liveDurationSeconds==15?30:(liveDurationSeconds==30?60:15); liveDuration.setText("مدة جلسة LIVE: "+liveDurationSeconds+" ثانية"); });
@@ -246,12 +252,12 @@ public class OverlayService extends Service {
                 if(!running || !liveMode) return;
                 liveTapCount++;
                 if(status!=null && panelVisible) status.setText("❤️ ضغطات الجلسة: "+liveTapCount+" — "+((System.currentTimeMillis()-liveStartedAt)/1000)+"/"+liveDurationSeconds+" ثانية");
-                handler.postDelayed(OverlayService.this::liveTapTick,Math.max(333,1000/liveTapsPerSecond));
+                handler.postDelayed(OverlayService.this::liveTapTick,Math.max(0,(1000/liveTapsPerSecond)-50));
             }
             @Override public void onCancelled(android.accessibilityservice.GestureDescription gesture) {
                 if(running && liveMode) {
-                    stopTaps();
-                    if(status!=null) status.setText("توقف: أندرويد ألغى إيماءة النقر. جرّب تحريك النقطة بعيدًا عن حافة الشاشة.");
+                    if(status!=null && panelVisible) status.setText("إيماءة اتلغت بسبب لمسة خارجية — جاري استئناف التكبيس");
+                    handler.postDelayed(OverlayService.this::liveTapTick,120);
                 }
             }
         });
@@ -299,8 +305,8 @@ public class OverlayService extends Service {
             }
             @Override public void onCancelled(android.accessibilityservice.GestureDescription gesture) {
                 if(running && !liveMode) {
-                    stopTaps();
-                    if(status!=null) status.setText("توقفت الجولة لأن أندرويد ألغى إيماءة النقر.");
+                    if(status!=null && panelVisible) status.setText("تم اعتراض نقرة — استكمال الجولة تلقائيًا");
+                    handler.postDelayed(OverlayService.this::scheduleTap,120);
                 }
             }
         });
