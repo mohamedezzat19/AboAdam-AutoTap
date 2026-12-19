@@ -241,14 +241,24 @@ public class OverlayService extends Service {
             return;
         }
         Point p=points.get(0);
-        if(!service.tapTikTokLike(p.x,p.y)) {
+        boolean accepted=service.tapTikTokLike(p.x,p.y,new TapAccessibilityService.GestureResultCallback() {
+            @Override public void onCompleted(android.accessibilityservice.GestureDescription gesture) {
+                if(!running || !liveMode) return;
+                liveTapCount++;
+                if(status!=null && panelVisible) status.setText("❤️ ضغطات الجلسة: "+liveTapCount+" — "+((System.currentTimeMillis()-liveStartedAt)/1000)+"/"+liveDurationSeconds+" ثانية");
+                handler.postDelayed(OverlayService.this::liveTapTick,Math.max(333,1000/liveTapsPerSecond));
+            }
+            @Override public void onCancelled(android.accessibilityservice.GestureDescription gesture) {
+                if(running && liveMode) {
+                    stopTaps();
+                    if(status!=null) status.setText("توقف: أندرويد ألغى إيماءة النقر. جرّب تحريك النقطة بعيدًا عن حافة الشاشة.");
+                }
+            }
+        });
+        if(!accepted) {
             stopTaps();
-            if(status!=null) status.setText("توقف: تعذر تنفيذ الضغطة داخل TikTok");
-            return;
+            if(status!=null) status.setText("لم تُقبل الضغطة: تأكد أن TikTok LIVE ظاهر وأن خدمة إمكانية الوصول مفعّلة.");
         }
-        liveTapCount++;
-        if(status!=null && panelVisible) status.setText("❤️ ضغطات الجلسة: "+liveTapCount+" — "+(elapsed/1000)+"/"+liveDurationSeconds+" ثانية");
-        handler.postDelayed(this::liveTapTick,Math.max(333,1000/liveTapsPerSecond));
     }
 
     private void startTaps() {
@@ -278,11 +288,26 @@ public class OverlayService extends Service {
         if(tapIndex>=roundCount) { handler.postDelayed(this::runRound,700); return; }
         Point p=points.get(random.nextInt(points.size()));
         TapAccessibilityService s=TapAccessibilityService.instance;
-        if(s!=null) s.tap(p.x,p.y); else { stopTaps(); return; }
-        tapIndex++;
-        if(status!=null && panelVisible) status.setText("الجولة "+currentRound+"/"+repeatLimit+" — "+tapIndex+"/"+roundCount);
-        long delay=333+random.nextInt(168);
-        handler.postDelayed(this::scheduleTap,delay);
+        if(s==null) { stopTaps(); return; }
+        boolean accepted=s.tap(p.x,p.y,new TapAccessibilityService.GestureResultCallback() {
+            @Override public void onCompleted(android.accessibilityservice.GestureDescription gesture) {
+                if(!running || liveMode) return;
+                tapIndex++;
+                if(status!=null && panelVisible) status.setText("الجولة "+currentRound+"/"+repeatLimit+" — "+tapIndex+"/"+roundCount);
+                long delay=333+random.nextInt(168);
+                handler.postDelayed(OverlayService.this::scheduleTap,delay);
+            }
+            @Override public void onCancelled(android.accessibilityservice.GestureDescription gesture) {
+                if(running && !liveMode) {
+                    stopTaps();
+                    if(status!=null) status.setText("توقفت الجولة لأن أندرويد ألغى إيماءة النقر.");
+                }
+            }
+        });
+        if(!accepted) {
+            stopTaps();
+            if(status!=null) status.setText("تعذر إرسال النقرة. تحقق من خدمة إمكانية الوصول.");
+        }
     }
 
     private void updateBubble(boolean active) {
