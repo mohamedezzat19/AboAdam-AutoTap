@@ -11,7 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
-    private static final String LATEST_BUILD_URL = "https://github.com/mohamedezzat19/AboAdam-AutoTap/actions/workflows/android.yml";
+    private static final String LATEST_BUILD_URL = "https://github.com/mohamedezzat19/AboAdam-AutoTap/releases/latest/download/AboAdam-AutoTap.apk";
     private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + .5f); }
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
@@ -25,9 +25,9 @@ public class MainActivity extends Activity {
         overlay.setOnClickListener(v -> { if (!Settings.canDrawOverlays(this)) startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName()))); else startOverlay(); });
         Button start = button("تشغيل الفقاعة العائمة"); root.addView(start);
         start.setOnClickListener(v -> { if (Settings.canDrawOverlays(this)) startOverlay(); else startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"+getPackageName()))); });
-        Button latest = button("تحميل أحدث نسخة (تجريبية)"); root.addView(latest);
-        latest.setOnClickListener(v -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(LATEST_BUILD_URL))); } catch(Exception ignored) {} });
-        TextView note = new TextView(this); note.setText("التحديث حاليًا يدوي: افتح صفحة البناء ونزّل أحدث APK. بعد تجهيز مفتاح التوقيع سنحوّلها إلى إصدارات رسمية وتحديث تلقائي."); note.setTextColor(0xFFB8C5D1); note.setTextSize(12); note.setGravity(Gravity.CENTER); note.setPadding(0,dp(14),0,0); root.addView(note);
+        Button latest = button("تحميل أحدث نسخة مباشرة"); root.addView(latest);
+        latest.setOnClickListener(v -> { try { Intent i=new Intent(Intent.ACTION_VIEW, Uri.parse(LATEST_BUILD_URL)); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); } catch(Exception ignored) {} });
+        TextView note = new TextView(this); note.setText("اضغط تحميل أحدث نسخة وسيبدأ تنزيل ملف APK مباشرة من المتصفح. النسخة تجريبية وتحتاج حذف القديمة قبل تثبيتها حتى نجهز مفتاح توقيع ثابت."); note.setTextColor(0xFFB8C5D1); note.setTextSize(12); note.setGravity(Gravity.CENTER); note.setPadding(0,dp(14),0,0); root.addView(note);
         setContentView(root);
     }
     private Button button(String s) { Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextColor(0xFFFFFFFF); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF176B87)); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.bottomMargin=dp(12); b.setLayoutParams(p); return b; }
