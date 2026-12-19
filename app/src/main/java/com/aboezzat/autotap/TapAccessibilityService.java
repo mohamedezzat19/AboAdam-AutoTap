@@ -37,7 +37,7 @@ public class TapAccessibilityService extends AccessibilityService {
     public boolean tap(float x,float y, GestureResultCallback callback) {
         Path path=new Path(); path.moveTo(x,y);
         GestureDescription gesture=new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path,0,75)).build();
+                .addStroke(new GestureDescription.StrokeDescription(path,0,45)).build();
         return dispatchGesture(gesture, callback, null);
     }
     public boolean tap(float x,float y) { return tap(x,y,null); }
