@@ -1,0 +1,62 @@
+package com.aboezzat.autotap;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.PixelFormat;
+import android.os.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+
+public class OverlayService extends Service {
+    private WindowManager wm; private LinearLayout panel; private TextView status; private final Handler handler=new Handler(Looper.getMainLooper());
+    private final ArrayList<Point> points=new ArrayList<>(); private boolean running=false; private int remaining=10; private int index=0; private long minDelay=250,maxDelay=850; private WindowManager.LayoutParams panelLp;
+    private static class Point { float x,y; View view; }
+    private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
+    @Override public void onCreate(){super.onCreate(); wm=(WindowManager)getSystemService(WINDOW_SERVICE); startForeground(7,notification()); showPanel();}
+    private Notification notification(){
+        String channel="autotap_run";
+        if(Build.VERSION.SDK_INT>=26){NotificationChannel c=new NotificationChannel(channel,"Auto Tap",NotificationManager.IMPORTANCE_LOW);((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(c);}
+        return new Notification.Builder(this,channel).setContentTitle("AboAdam Auto Tap").setContentText("الفقاعة العائمة جاهزة").setSmallIcon(android.R.drawable.ic_media_play).build();
+    }
+    private TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(0xFFFFFFFF);t.setGravity(Gravity.CENTER);return t;}
+    private Button btn(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);return b;}
+    private void showPanel(){
+        panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(10),dp(8),dp(10),dp(8));panel.setBackgroundColor(0xEE17232D);
+        TextView head=text("AboAdam Auto Tap",17);head.setTextColor(0xFFFFD166);panel.addView(head);
+        status=text("جاهز — أضف نقطة واسحبها للمكان المطلوب",12);panel.addView(status);
+        LinearLayout row=new LinearLayout(this);
+        Button add=btn("＋ نقطة");add.setOnClickListener(v->addPoint());row.addView(add,new LinearLayout.LayoutParams(0,-2,1));
+        Button count=btn("العدد: 10");count.setOnClickListener(v->{remaining=remaining==10?20:remaining==20?30:remaining==30?5:10;count.setText("العدد: "+remaining);});row.addView(count,new LinearLayout.LayoutParams(0,-2,1));
+        Button start=btn("ابدأ");start.setOnClickListener(v->startTaps());row.addView(start,new LinearLayout.LayoutParams(0,-2,1));
+        Button stop=btn("إيقاف");stop.setOnClickListener(v->stopTaps());row.addView(stop,new LinearLayout.LayoutParams(0,-2,1));panel.addView(row);
+        Button close=btn("إغلاق الفقاعة");close.setOnClickListener(v->stopSelf());panel.addView(close);
+        panelLp=new WindowManager.LayoutParams(-1,dp(190),Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT);
+        panelLp.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;panelLp.y=dp(50);wm.addView(panel,panelLp);
+        addPoint();
+    }
+    private void addPoint(){
+        Point p=new Point();p.x=getResources().getDisplayMetrics().widthPixels/2f;p.y=getResources().getDisplayMetrics().heightPixels/2f;points.add(p);
+        TextView dot=text(""+points.size(),14);dot.setBackgroundColor(0xCCF4A261);p.view=dot;
+        WindowManager.LayoutParams lp=new WindowManager.LayoutParams(dp(48),dp(48),Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.TRANSLUCENT);
+        lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=(int)p.x;lp.y=(int)p.y;
+        dot.setOnTouchListener(new View.OnTouchListener(){float sx,sy;int ox,oy;public boolean onTouch(View v,android.view.MotionEvent e){if(e.getAction()==0){sx=e.getRawX();sy=e.getRawY();ox=lp.x;oy=lp.y;return true;}if(e.getAction()==1||e.getAction()==2){lp.x=ox+(int)(e.getRawX()-sx);lp.y=oy+(int)(e.getRawY()-sy);p.x=lp.x+dp(24);p.y=lp.y+dp(24);wm.updateViewLayout(v,lp);return true;}return true;}});
+        wm.addView(dot,lp);status.setText("النقاط: "+points.size()+" — اسحب الدوائر لمواضع النقر");
+    }
+    private void startTaps(){
+        if(running)return;if(TapAccessibilityService.instance==null){status.setText("فعّل خدمة النقر من إعدادات إمكانية الوصول أولاً");return;}
+        if(points.isEmpty()){addPoint();}running=true;index=0;status.setText("جارٍ التشغيل");scheduleTap();
+    }
+    private void scheduleTap(){
+        if(!running)return;
+        if(index>=remaining){running=false;status.setText("اكتملت "+remaining+" نقرة");return;}
+        Point p=points.get(index%points.size());TapAccessibilityService s=TapAccessibilityService.instance;
+        if(s!=null)s.tap(p.x,p.y);
+        index++;status.setText("النقرات: "+index+" / "+remaining);
+        long delay=minDelay+(long)(Math.random()*(maxDelay-minDelay+1));handler.postDelayed(this::scheduleTap,delay);
+    }
+    private void stopTaps(){running=false;handler.removeCallbacksAndMessages(null);status.setText("تم الإيقاف");}
+    @Override public int onStartCommand(Intent i,int f,int id){return START_STICKY;}
+    @Override public void onDestroy(){stopTaps();try{if(panel!=null)wm.removeView(panel);for(Point p:points)if(p.view!=null)wm.removeView(p.view);}catch(Exception ignored){}super.onDestroy();}
+    @Override public android.os.IBinder onBind(Intent i){return null;}
+}
