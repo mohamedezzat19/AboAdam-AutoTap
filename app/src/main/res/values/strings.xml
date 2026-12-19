@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AboAdam Auto Tap</string>
+    <string name="accessibility_description">تنفيذ نقرات الشاشة التي يحددها المستخدم من خلال الفقاعة العائمة.</string>
+</resources>
