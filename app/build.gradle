@@ -8,7 +8,8 @@ android {
         applicationId 'com.aboezzat.autotap'
         minSdk 23
         targetSdk 28
-        versionCode 3
-        versionName '1.0.3'
+        def ciRun = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+        versionCode 100000 + ciRun
+        versionName "1.0.${ciRun}"
     }
 }

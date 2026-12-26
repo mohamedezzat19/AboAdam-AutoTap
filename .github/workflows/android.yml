@@ -34,10 +34,21 @@ jobs:
           name: AboAdam-AutoTap-debug
           path: AboAdam-AutoTap.apk
           if-no-files-found: error
+      - name: Verify package and version metadata
+        run: |
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          BADGING="$("$BUILD_TOOLS/aapt" dump badging AboAdam-AutoTap.apk)"
+          PACKAGE_NAME="$(printf '%s\\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          VERSION_CODE="$(printf '%s\\n' "$BADGING" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          test "$PACKAGE_NAME" = "com.aboezzat.autotap"
+          test "$VERSION_CODE" -gt 3
+          echo "Verified $PACKAGE_NAME versionCode=$VERSION_CODE"
       - name: Publish latest APK download
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          VERSION_CODE="$("$BUILD_TOOLS/aapt" dump badging AboAdam-AutoTap.apk | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n 1)"
           gh release create "build-${{ github.run_number }}" AboAdam-AutoTap.apk \
             --title "AboAdam Auto Tap build ${{ github.run_number }}" \
-            --notes "Automatically built debug APK. Uninstall the previous debug build before installing if Android reports a signature conflict."
+            --notes "versionCode: $VERSION_CODE\\nLatest installable Android debug APK."
