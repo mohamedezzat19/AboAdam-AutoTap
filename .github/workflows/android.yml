@@ -3,6 +3,12 @@ on:
   push:
     branches: [ "main" ]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish this debug build as a public GitHub Release"
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: write
 jobs:
@@ -44,6 +50,7 @@ jobs:
           test "$VERSION_CODE" -gt 3
           echo "Verified $PACKAGE_NAME versionCode=$VERSION_CODE"
       - name: Publish latest APK download
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -51,4 +58,4 @@ jobs:
           VERSION_CODE="$("$BUILD_TOOLS/aapt" dump badging AboAdam-AutoTap.apk | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p" | head -n 1)"
           gh release create "build-${{ github.run_number }}" AboAdam-AutoTap.apk \
             --title "AboAdam Auto Tap build ${{ github.run_number }}" \
-            --notes "versionCode: $VERSION_CODE\\nLatest installable Android debug APK."
+            --notes "1.0.${{ github.run_number }}"
